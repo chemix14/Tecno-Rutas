@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Usuario</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style_form.css') }}">
+</head>
+<body>
+<div class="container">
+    <a href="{{ url_for('index') }}" class="nav-link">← Volver al Mapa</a>
+    <h2>Crear una Cuenta</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <form method="POST">
+        <div class="form-group">
+            <label for="correo_electronico">Correo Electrónico:</label>
+            <input type="text" name="correo_electronico" id="correo_electronico" required>
+        </div>
+        <div class="form-group">
+            <label for="contrasena">Contraseña:</label>
+            <input type="password" name="contrasena" id="contrasena" required>
+        </div>
+        <button type="submit" class="btn-primary">Registrarse</button>
+    </form>
+     <p class="form-link">¿Ya tienes una cuenta? <a href="{{ url_for('login') }}">Inicia sesión aquí</a>.</p>
+</div>
+<script>
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    document.body.className = savedTheme === 'dark' ? 'dark-mode' : '';
+</script>
+</body>
+</html>

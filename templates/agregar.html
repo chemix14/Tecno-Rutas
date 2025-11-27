@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestionar Rutas</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style_form.css') }}">
+</head>
+<body>
+<div class="container">
+    <a href="{{ url_for('index') }}" class="nav-link">← Volver al Mapa</a>
+    <h2>Gestionar Rutas</h2>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="tabs-container form-section">
+        <button class="tab-button" onclick="toggleForm('crear', this)">Crear Ruta</button>
+        <button class="tab-button" onclick="toggleForm('regreso', this)">Agregar Regreso</button>
+        <button class="tab-button" onclick="toggleForm('modificar', this)">Modificar Ruta</button>
+        <button class="tab-button" onclick="toggleForm('eliminar', this)">Eliminar Ruta</button>
+    </div>
+
+    <form id="form-crear" method="POST" enctype="multipart/form-data" style="display:none;">
+        <input type="hidden" name="action_type" value="crear_nueva">
+        <h3>Crear Nueva Ruta (Ida)</h3>
+        <div class="form-group">
+            <label for="nombre_ruta_nuevo">Nombre de la Ruta:</label>
+            <input type="text" name="nombre_ruta_nuevo" id="nombre_ruta_nuevo" placeholder="Ej: Centro - Acateno" required>
+        </div>
+        <div class="form-group">
+            <label for="tipo_transporte_id">Tipo de Vehículo:</label>
+            <select name="tipo_transporte_id" id="tipo_transporte_id" required>
+                <option value="">-- Elige un tipo --</option>
+                {% for tipo in tipos_transporte %}
+                    <option value="{{ tipo['id'] }}">{{ tipo['nombre'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="kml_file_crear">Archivo .kml del trayecto de IDA:</label>
+            <input type="file" name="kml_file" id="kml_file_crear" accept=".kml" required>
+        </div>
+        <button type="submit" class="btn-primary">Crear Ruta</button>
+    </form>
+
+    <form id="form-regreso" method="POST" enctype="multipart/form-data" style="display:none;">
+        <input type="hidden" name="action_type" value="agregar_regreso">
+        <h3>Agregar Trayecto de Regreso</h3>
+        <div class="form-group">
+            <label for="nombre_ruta_existente_id">Selecciona la Ruta Existente:</label>
+            <select name="nombre_ruta_existente_id" id="nombre_ruta_existente_id" required>
+                <option value="">-- Elige una ruta --</option>
+                {% for ruta in rutas_existentes %}
+                    <option value="{{ ruta['id'] }}">{{ ruta['nombre'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="kml_file_regreso">Archivo .kml del trayecto de REGRESO:</label>
+            <input type="file" name="kml_file" id="kml_file_regreso" accept=".kml" required>
+        </div>
+        <button type="submit" class="btn-primary">Agregar Regreso</button>
+    </form>
+    
+    <form id="form-modificar" method="POST" enctype="multipart/form-data" style="display:none;">
+        <input type="hidden" name="action_type" value="modificar_ruta">
+        <h3>Modificar una Ruta Existente</h3>
+        <div class="form-group">
+            <label for="ruta_a_modificar_id">Selecciona la ruta a modificar:</label>
+            <select name="ruta_a_modificar_id" id="ruta_a_modificar_id" required onchange="fetchRouteDetails(this.value)">
+                <option value="">-- Elige una ruta para editar --</option>
+                {% for ruta in rutas_existentes %}
+                    <option value="{{ ruta['id'] }}">{{ ruta['nombre'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div id="modificar-campos" style="display: none;">
+            <div class="form-group">
+                <label for="nombre_ruta_modificado">Nuevo nombre de la ruta:</label>
+                <input type="text" name="nombre_ruta_modificado" id="nombre_ruta_modificado" required>
+            </div>
+            <div class="form-group">
+                <label for="tipo_transporte_id_modificado">Nuevo tipo de vehículo:</label>
+                <select name="tipo_transporte_id_modificado" id="tipo_transporte_id_modificado" required>
+                    {% for tipo in tipos_transporte %}
+                        <option value="{{ tipo['id'] }}">{{ tipo['nombre'] }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="kml_file_ida_modificar">Reemplazar trayecto de IDA (opcional):</label>
+                <input type="file" name="kml_file_ida_modificar" id="kml_file_ida_modificar" accept=".kml">
+            </div>
+            <div class="form-group">
+                <label for="kml_file_regreso_modificar">Reemplazar trayecto de REGRESO (opcional):</label>
+                <input type="file" name="kml_file_regreso_modificar" id="kml_file_regreso_modificar" accept=".kml">
+            </div>
+            <button type="submit" class="btn-primary">Guardar Cambios</button>
+        </div>
+    </form>
+
+    <form id="form-eliminar" action="{{ url_for('eliminar_ruta') }}" method="POST" style="display:none;" onsubmit="return confirm('¿Estás seguro de que quieres eliminar esta ruta? Esta acción no se puede deshacer.');">
+        <h3>Eliminar una Ruta Existente</h3>
+        <div class="form-group">
+            <label for="ruta_a_eliminar_id">Selecciona la ruta a eliminar:</label>
+            <select name="ruta_a_eliminar_id" id="ruta_a_eliminar_id" required>
+                <option value="">-- Elige una ruta para borrar --</option>
+                {% for ruta in rutas_existentes %}
+                    <option value="{{ ruta['id'] }}">{{ ruta['nombre'] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" class="btn-danger">Eliminar Ruta Permanentemente</button>
+    </form>
+</div>
+
+<script>
+    function toggleForm(choice, clickedButton) {
+        document.getElementById('form-crear').style.display = 'none';
+        document.getElementById('form-regreso').style.display = 'none';
+        document.getElementById('form-modificar').style.display = 'none';
+        document.getElementById('form-eliminar').style.display = 'none';
+        
+        document.getElementById(`form-${choice}`).style.display = 'block';
+
+        document.querySelectorAll('.tab-button').forEach(button => {
+            button.classList.remove('active', 'danger', 'modify');
+        });
+        
+        clickedButton.classList.add('active');
+        if (choice === 'eliminar') {
+            clickedButton.classList.add('danger');
+        }
+        if (choice === 'modificar') {
+            clickedButton.classList.add('modify');
+        }
+    }
+
+    // --- NUEVA FUNCIÓN PARA OBTENER DATOS DE LA RUTA ---
+    async function fetchRouteDetails(routeId) {
+        const modificationFields = document.getElementById('modificar-campos');
+        if (!routeId) {
+            modificationFields.style.display = 'none';
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/ruta/${routeId}`);
+            if (!response.ok) {
+                throw new Error('No se pudo obtener la información de la ruta.');
+            }
+            const data = await response.json();
+            
+            document.getElementById('nombre_ruta_modificado').value = data.nombre;
+            document.getElementById('tipo_transporte_id_modificado').value = data.tipo_transporte_id;
+            
+            modificationFields.style.display = 'block';
+        } catch (error) {
+            console.error('Error:', error);
+            modificationFields.style.display = 'none';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        document.body.className = savedTheme === 'dark' ? 'dark-mode' : '';
+        toggleForm('crear', document.querySelector('.tab-button'));
+    });
+</script>
+</body>
+</html>

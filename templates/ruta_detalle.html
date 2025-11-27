@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detalles de {{ ruta.nombre }}</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    
+    <style>
+        :root {
+            --color-fondo-claro: #f4f4f9;
+            --color-surface: #ffffff;
+            --color-texto: #333333;
+            --color-borde: #e0e0e0;
+            --color-sombra: rgba(0,0,0,0.08);
+            --color-ruta: {{ ruta.color | default('#4A90E2') }};
+        }
+        body.dark-mode {
+            --color-fondo-claro: #121212;
+            --color-surface: #1E1E1E;
+            --color-texto: #E0E0E0;
+            --color-borde: #333333;
+            --color-sombra: rgba(255,255,255,0.08);
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            background-color: var(--color-fondo-claro);
+            color: var(--color-texto);
+            transition: background-color 0.3s, color 0.3s;
+        }
+        .main-wrapper {
+            max-width: 1400px;
+            margin: 20px auto;
+            padding: 0 20px;
+        }
+        .header-ruta {
+            background-color: var(--color-surface);
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+        .header-ruta::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 120px;
+            background-color: var(--color-ruta);
+            opacity: 0.15;
+            z-index: 1;
+        }
+        .header-content {
+            position: relative;
+            z-index: 2;
+        }
+        .header-content h1 {
+            margin: 0 0 5px 0;
+            font-size: 2.5em;
+            color: var(--color-ruta);
+        }
+        .header-content p {
+            margin: 0;
+            font-size: 1.2em;
+            font-weight: 500;
+            color: var(--color-texto);
+            opacity: 0.8;
+        }
+        .nav-link {
+            display: inline-block;
+            margin-bottom: 15px;
+            color: #007bff;
+            text-decoration: none;
+            font-weight: bold;
+            background-color: var(--color-surface);
+            padding: 8px 16px;
+            border-radius: 20px;
+            box-shadow: 0 2px 5px var(--color-sombra);
+            transition: transform 0.2s;
+        }
+        .nav-link:hover {
+            transform: translateY(-2px);
+        }
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 3fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .details-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .card {
+            background-color: var(--color-surface);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px var(--color-sombra);
+            display: flex;
+            flex-direction: column;
+        }
+        .card h3 {
+            margin-top: 0;
+            border-bottom: 2px solid var(--color-borde);
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+            color: var(--color-ruta);
+        }
+        .paradas-container {
+            max-height: 540px;
+            overflow-y: auto;
+            padding-right: 10px;
+        }
+        
+        .paradas-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 1.1em;
+        }
+        .parada-item {
+            display: flex;
+            position: relative;
+            padding: 10px 10px 10px 40px;
+            align-items: center;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: background-color 0.2s;
+        }
+        .parada-item:hover {
+             background-color: rgba(0,0,0,0.04);
+        }
+        body.dark-mode .parada-item:hover {
+            background-color: rgba(255,255,255,0.08);
+        }
+        
+        .parada-item::before {
+            content: '';
+            position: absolute;
+            left: 11px;
+            top: 0;
+            height: 100%;
+            width: 2px;
+            background-image: linear-gradient(var(--color-borde) 60%, transparent 40%);
+            background-size: 2px 8px;
+        }
+        .parada-item:first-child::before { top: 50%; height: 50%; }
+        .parada-item:last-child::before { height: 50%; }
+        .parada-icon {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--color-surface);
+            z-index: 2;
+        }
+        .parada-icon svg { fill: var(--color-ruta); }
+        .parada-nombre strong { color: var(--color-ruta); font-weight: 600; }
+        
+        .marker-highlight { transform: scale(1.5); transition: transform 0.2s ease-in-out; }
+        .selection-pin-icon { filter: drop-shadow(0 3px 4px rgba(0,0,0,0.4)); }
+
+        .info-column { display: grid; grid-template-rows: auto auto; gap: 20px; }
+        
+        .top-info-grid { 
+            display: grid; 
+            grid-template-columns: 1fr 2fr;
+            gap: 20px; 
+        }
+        .bottom-info-grid { 
+            display: grid; 
+            grid-template-columns: 2fr 1fr;
+            gap: 20px; 
+        }
+
+        .info-box { display: flex; flex-direction: column; gap: 8px; }
+        .info-box span { display: flex; justify-content: space-between; }
+        .info-box strong { font-weight: 500; }
+        .map-container, .street-view-container { height: 300px; border-radius: 12px; }
+        
+        .street-view-container {
+            background-color: #e0e0e0;
+            filter: invert(1);
+        }
+
+        body.dark-mode .street-view-container { background-color: #2c2c2c; }
+        .vehiculo-img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+        .vehiculo-card-content { flex-grow: 1; }
+        .trayecto-switch { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid var(--color-borde); padding-bottom: 15px; }
+        .switch-btn { flex: 1; padding: 10px; border: 1px solid var(--color-borde); background-color: transparent; color: var(--color-texto); border-radius: 8px; cursor: pointer; font-size: 1em; font-weight: 500; transition: background-color 0.2s, color 0.2s; }
+        .switch-btn.active { background-color: var(--color-ruta); color: white; border-color: var(--color-ruta); }
+        
+        .info-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        @media (max-width: 600px) { .top-info-grid, .bottom-info-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="main-wrapper">
+        <a href="{{ url_for('index') }}" class="nav-link">← Volver al Mapa</a>
+
+        <header class="header-ruta">
+            <div class="header-content">
+                <h1>{{ ruta.nombre }}</h1>
+                <p>{{ ruta.tipo_transporte_nombre }}</p>
+            </div>
+        </header>
+
+        <div class="details-grid">
+            <div class="card">
+                <h3>Paradas</h3>
+                
+                {% set hay_regreso = paradas | selectattr('sentido', 'equalto', 'regreso') | list %}
+                {% if hay_regreso %}
+                <div class="trayecto-switch">
+                    <button id="btn-ida" class="switch-btn active" onclick="switchTrayectoView('ida')">Ida</button>
+                    <button id="btn-regreso" class="switch-btn" onclick="switchTrayectoView('regreso')">Regreso</button>
+                </div>
+                {% endif %}
+
+                <div class="paradas-container">
+                    <ul class="paradas-list" id="paradas-ida">
+                        {% for parada in paradas | selectattr('sentido', 'equalto', 'ida') %}
+                            <li class="parada-item" id="stop-ida-{{loop.index}}" 
+                                data-marker-id="ida-{{loop.index}}"
+                                data-lat="{{parada.latitud}}" data-lng="{{parada.longitud}}">
+                                <div class="parada-icon">
+                                    {% if loop.first or parada.es_base %}<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5H6.5c-.66 0-1.22.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5s-.83 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+                                    {% elif loop.last %}<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                                    {% else %}<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#cccccc"/></svg>{% endif %}
+                                </div>
+                                <div class="parada-nombre">{% if parada.es_base %}<strong>Base: </strong>{% endif %}{{ parada.nombre }}</div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% if hay_regreso %}
+                    <ul class="paradas-list" id="paradas-regreso" style="display: none;">
+                         {% for parada in hay_regreso %}
+                            <li class="parada-item" id="stop-regreso-{{loop.index}}" 
+                                data-marker-id="regreso-{{loop.index}}"
+                                data-lat="{{parada.latitud}}" data-lng="{{parada.longitud}}">
+                                <div class="parada-icon">
+                                    {% if loop.first or parada.es_base %}<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5H6.5c-.66 0-1.22.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5s-.83 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+                                    {% elif loop.last %}<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                                    {% else %}<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#cccccc"/></svg>{% endif %}
+                                </div>
+                                <div class="parada-nombre">{% if parada.es_base %}<strong>Base: </strong>{% endif %}{{ parada.nombre }}</div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+            </div>
+
+            <aside class="info-column">
+                <div class="top-info-grid">
+                    <div class="card">
+                        <h3>Mapa</h3>
+                        <div id="detalle-map" class="map-container"></div>
+                    </div>
+                    <div class="card">
+                        <h3>Street View</h3>
+                        <div id="street-view" class="street-view-container"></div>
+                    </div>
+                </div>
+                
+                <div class="bottom-info-grid">
+                    <div class="info-stack">
+                        <div class="card">
+                            <h3>Costos</h3>
+                            <div class="info-box">
+                                <span><strong>General:</strong> {% if ruta.precio_minimo is not none and ruta.precio_maximo is not none %}${{ "%.2f"|format(ruta.precio_minimo) }} - ${{ "%.2f"|format(ruta.precio_maximo) }}{% else %}No aplica{% endif %}</span>
+                                <span><strong>Estudiante:</strong> {% if ruta.precio_estudiante_minimo is not none and ruta.precio_estudiante_maximo is not none %}${{ "%.2f"|format(ruta.precio_estudiante_minimo) }} - ${{ "%.2f"|format(ruta.precio_estudiante_maximo) }}{% else %}No aplica{% endif %}</span>
+                                <span><strong>Adulto Mayor:</strong> {% if ruta.precio_adulto_mayor is not none %}${{ "%.2f"|format(ruta.precio_adulto_mayor) }}{% else %}No aplica{% endif %}</span>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <h3>Frecuencia</h3>
+                            <div class="info-box">
+                                <span><strong>Aproximada:</strong> {% if ruta.frecuencia_aproximada_minutos is not none %}Cada {{ ruta.frecuencia_aproximada_minutos }} min{% else %}No aplica{% endif %}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3>Vehículo</h3>
+                        <div class="vehiculo-card-content">
+                            <img src="{{ url_for('static', filename='images/' + ruta.imagen_vehiculo) }}" alt="Vehículo de {{ ruta.tipo_transporte_nombre }}" class="vehiculo-img">
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-polylinedecorator@1.6.0/dist/leaflet.polylineDecorator.js"></script>
+    <script src="https://maps.googleapis.com/maps/api/js?key=tuApikey=initMap" async defer></script>
+
+    <script>
+        let map;
+        const trayectosData = JSON.parse('{{ paradas_json | safe }}');
+        const rutaColor = '{{ ruta.color }}';
+        const idaLayers = L.featureGroup();
+        const regresoLayers = L.featureGroup();
+        const markers = {};
+        let selectedPin = null;
+        let panorama;
+
+        // --- CAMBIO: La función ahora usa la primera parada de la ruta ---
+        function initMap() {
+            let initialPosition = {lat: 19.82, lng: -97.39}; // Posición por defecto
+
+            // Si hay paradas de ida, usa la primera como posición inicial
+            if (trayectosData.ida && trayectosData.ida.length > 0) {
+                const firstStop = trayectosData.ida[0];
+                initialPosition = {lat: firstStop.lat, lng: firstStop.lng};
+            }
+
+            panorama = new google.maps.StreetViewPanorama(
+                document.getElementById('street-view'), {
+                    position: initialPosition, // Usar la posición determinada
+                    pov: {heading: 34, pitch: 10},
+                    visible: true,
+                    disableDefaultUI: true,
+                    enableCloseButton: false
+                }
+            );
+        }
+
+        function switchTrayectoView(sentido) {
+            const btnIda = document.getElementById('btn-ida');
+            const btnRegreso = document.getElementById('btn-regreso');
+            const listaIda = document.getElementById('paradas-ida');
+            const listaRegreso = document.getElementById('paradas-regreso');
+
+            if (sentido === 'ida') {
+                if(btnIda) btnIda.classList.add('active');
+                if(btnRegreso) btnRegreso.classList.remove('active');
+                listaIda.style.display = 'block';
+                if (listaRegreso) listaRegreso.style.display = 'none';
+                if (map.hasLayer(regresoLayers)) map.removeLayer(regresoLayers);
+                if (!map.hasLayer(idaLayers)) map.addLayer(idaLayers);
+                if (idaLayers.getBounds().isValid()) map.fitBounds(idaLayers.getBounds().pad(0.1));
+            } else if (sentido === 'regreso') {
+                if(btnIda) btnIda.classList.remove('active');
+                if(btnRegreso) btnRegreso.classList.add('active');
+                listaIda.style.display = 'none';
+                if (listaRegreso) listaRegreso.style.display = 'block';
+                if (map.hasLayer(idaLayers)) map.removeLayer(idaLayers);
+                if (!map.hasLayer(regresoLayers)) map.addLayer(regresoLayers);
+                if (regresoLayers.getBounds().isValid()) map.fitBounds(regresoLayers.getBounds().pad(0.1));
+            }
+             if (selectedPin) { map.removeLayer(selectedPin); selectedPin = null; }
+        }
+
+        const dibujarTrayecto = (puntos, esRegreso, targetLayer) => {
+            if (!puntos || puntos.length === 0) return;
+            const latlngs = puntos.map(p => [p.lat, p.lng]);
+            const polylineOptions = { color: rutaColor, weight: 6, opacity: 0.85 };
+            if (esRegreso) polylineOptions.dashArray = '8, 12';
+            L.polyline(latlngs, polylineOptions).addTo(targetLayer);
+            L.polylineDecorator(L.polyline(latlngs), {
+                patterns: [{ offset: 25, repeat: 100, symbol: L.Symbol.arrowHead({ pixelSize: 15, pathOptions: { fillOpacity: 1, weight: 0, color: rutaColor }}) }]
+            }).addTo(targetLayer);
+            puntos.forEach((p, index) => {
+                const markerId = `${esRegreso ? 'regreso' : 'ida'}-${index + 1}`;
+                let iconHtml, iconSize, customClassName;
+                if (p.es_base) {
+                    iconSize = [32, 32];
+                    iconHtml = `<svg viewBox="0 0 24 24" width="32" height="32"><circle cx="12" cy="12" r="10" fill="${rutaColor}" stroke="#FFF" stroke-width="2.5" filter="drop-shadow(0 1px 2px rgba(0,0,0,0.5))"/></svg>`;
+                    customClassName = 'base-marker';
+                } else {
+                    iconSize = [16, 16];
+                    iconHtml = `<svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="8" fill="${rutaColor}" stroke="#FFFFFF" stroke-width="3"/></svg>`;
+                    customClassName = 'stop-marker';
+                }
+                const icon = L.divIcon({ className: customClassName, html: iconHtml, iconSize: iconSize, iconAnchor: [iconSize[0]/2, iconSize[1]/2] });
+                const marker = L.marker([p.lat, p.lng], { icon }).addTo(targetLayer);
+                markers[markerId] = marker;
+            });
+        };
+
+        function setupEventListeners() {
+            document.querySelectorAll('.parada-item').forEach(item => {
+                const markerId = item.getAttribute('data-marker-id');
+                const marker = markers[markerId];
+                if (!marker) return;
+
+                item.addEventListener('mouseenter', () => marker.getElement().classList.add('marker-highlight'));
+                item.addEventListener('mouseleave', () => marker.getElement().classList.remove('marker-highlight'));
+
+                item.addEventListener('click', () => {
+                    const lat = parseFloat(item.getAttribute('data-lat'));
+                    const lng = parseFloat(item.getAttribute('data-lng'));
+                    if (selectedPin) map.removeLayer(selectedPin);
+
+                    const mapPinIcon = L.divIcon({
+                        className: 'selection-pin-icon',
+                        html: `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><path fill="${rutaColor}" d="M12 0C7.58 0 4 3.58 4 8c0 5.25 8 16 8 16s8-10.75 8-16C20 3.58 16.42 0 12 0z"/></svg>`,
+                        iconSize: [32, 32],
+                        iconAnchor: [16, 32]
+                    });
+
+                    selectedPin = L.marker([lat, lng], { icon: mapPinIcon, zIndexOffset: 1000 }).addTo(map);
+                    map.flyTo([lat, lng], 17);
+                    
+                    if (panorama) {
+                        panorama.setPosition({lat: lat, lng: lng});
+                    }
+                });
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.body.className = savedTheme === 'dark' ? 'dark-mode' : '';
+
+            map = L.map('detalle-map', { zoomControl: false });
+            L.control.zoom({ position: 'topright' }).addTo(map);
+
+            const tileLayers = {
+                google: L.tileLayer('http://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',{ maxZoom: 20, subdomains:['mt0','mt1','mt2','mt3'] }),
+                dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 })
+            };
+            
+            if (document.body.classList.contains('dark-mode')) {
+                tileLayers.dark.addTo(map);
+            } else {
+                tileLayers.google.addTo(map);
+            }
+
+            dibujarTrayecto(trayectosData.ida, false, idaLayers);
+            dibujarTrayecto(trayectosData.regreso, true, regresoLayers);
+            setupEventListeners();
+            switchTrayectoView('ida');
+        });
+    </script>
+</body>
+</html>
