@@ -1,23 +1,3 @@
-Ran list directory contents
-Ran list templates and static
-Ran list static subdirectories
-Analyzed app.py:L1-120
-Analyzed app.py:L121-260
-Analyzed app.py:L261-400
-Analyzed app.py:L401-566
-Analyzed baseFinal.sql:L1-100
-Ran find tables in baseFinal.sql
-Ran inspect TipoTransporte data
-Ran inspect templates/index.html
-Ran inspect UI elements in index.html
-Ran inspect templates/ruta_detalle.html
-Analyzed ruta_detalle.html:L60-150
-Analyzed ruta_detalle.html:L250-350
-Analyzed agregar.html:L1-80
-Analyzed script.js:L1-100
-Analyzed script.js:L100-250
-Analyzed script.js:L251-400
-
 # 🚌 Tecno-Rutas — Sistema Inteligente de Información y Gestión de Transporte Urbano
 
 <div align="center">
